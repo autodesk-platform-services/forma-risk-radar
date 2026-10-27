@@ -36,6 +36,7 @@ import {
   scheduleExposureFromRecords,
 } from "../risk/analytics";
 import { RISK_CONFIGURATION_ID } from "../risk/definitions";
+import { assessDueDate } from "../risk/due-date";
 import {
   calculateExposureIndex,
   aggregateFilledSeriesByDate,
@@ -1062,8 +1063,7 @@ function isEffectiveHigh(record: RiskRecord): boolean {
 
 function isOverdueAt(record: RiskRecord, asOf: string): boolean {
   if (record.kind !== "issue" && record.kind !== "rfi" && record.kind !== "submittal") return false;
-  const dueAt = recordTimestamp(record.dueDate);
-  return dueAt !== null && dueAt < new Date(asOf).getTime();
+  return assessDueDate(record.dueDate, asOf).state === "overdue";
 }
 
 function isCriticalOverdueAt(record: RiskRecord, asOf: string): boolean {

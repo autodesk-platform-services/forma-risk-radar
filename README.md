@@ -3,7 +3,11 @@
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)
 [![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+![Level: Advanced sample](https://img.shields.io/badge/Level-Advanced%20sample-orange.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+Author: **Matt Racher** ([repository commit history](https://github.com/autodesk-platform-services/forma-risk-radar/commits/)).
+The Level badge describes sample complexity; it is not a certification.
 
 Forma Risk Radar is a cross-project construction risk intelligence dashboard for Autodesk Forma,
 the industry cloud formerly known as Autodesk Construction Cloud. It is not a Forma Site Design
@@ -16,12 +20,9 @@ and supported Construction IQ extracts into three deliberately separate dimensio
 - **Exposure** — how broadly the condition could affect a project or portfolio.
 - **Momentum** — whether measured risk is improving, stable, or deteriorating.
 
-The runnable demo includes a portfolio command center, attention queue, project drill-down, evidence
-drawer, trends and velocity, multi-domain location hotspots, concentration and recurrence views,
-burn-down, company risk patterns, safety and checklist leading indicators, cost-impact evidence,
-RFI cause intelligence, relationship conversion evidence, and metric provenance. Autodesk-provided
-values remain distinct from application-derived metrics, and derived recommendations link back to
-their supporting records without claiming causality.
+The runnable demo includes a portfolio command center, project drill-down, trends, location and
+company patterns, relationship evidence, and metric provenance. Recommendations link to supporting
+records; Autodesk-provided values remain distinct from application-derived metrics.
 
 > **Implementation status:** the synthetic dashboard, canonical model, deterministic analytics,
 > PostgreSQL/PGlite schema and migrations, secure OAuth foundation, and guarded read-only Autodesk
@@ -43,8 +44,8 @@ npm run dev
 Open [http://localhost:8080](http://localhost:8080). Demo mode is the default, requires no Autodesk
 credentials, makes no APS requests, and labels generated evidence as synthetic throughout the UI.
 
-The demo data is deterministic and generated in memory for the dashboard. To exercise the executable
-persistence schema and populate a local PGlite store separately, run:
+**Optional persistence exercise:** the dashboard generates deterministic data in memory and works
+without a seed. To populate a separate local PGlite store, run:
 
 ```bash
 npm run seed:demo
@@ -71,7 +72,6 @@ git clone https://github.com/autodesk-platform-services/forma-risk-radar.git
 cd forma-risk-radar
 cp .env.example .env.local
 npm install
-npm run seed:demo
 npm run dev
 ```
 
@@ -87,17 +87,17 @@ npm run build
 npm audit
 ```
 
-The seed is idempotent. Set `PGLITE_DIR` to use another local data directory. An external PostgreSQL
-server is optional; when used, apply the immutable migration plan with the dedicated DDL credential
-before starting the app or seeding:
+`npm test` discovers TypeScript tests without shell globbing and fails if no files are found.
+CI validates Windows and Linux on Node 22 and 24, including an `autocrlf=true` checkout.
+SQL files use LF; migration checks normalize legacy CRLF without accepting SQL edits.
 
-```bash
-MIGRATION_DATABASE_URL='postgres://migration_user:password@localhost/forma_risk_radar' npm run db:migrate
-DATABASE_URL='postgres://app_user:password@localhost/forma_risk_radar' npm start
-```
+Dependency installation uses a version-pinned `allowScripts` policy for the required
+`@tailwindcss/oxide` and `esbuild` setup scripts. The optional `fsevents` install script is
+denied. Review and update those pins deliberately when updating dependencies; do not globally
+enable every dependency script. See [npm's install-script policy](https://docs.npmjs.com/cli/v11/using-npm/config/#allow-scripts).
 
-Use a DML-only role for `DATABASE_URL`. The web runtime verifies migration checksums but does not apply
-DDL. See the setup and security documentation for the complete environment and privilege model.
+See [setup](docs/setup.md) for optional persistence, PostgreSQL migrations, and the runtime privilege
+model. `seed:demo` is idempotent and is never a prerequisite for `npm run dev`.
 
 ## Live Autodesk activation and known limitations
 
@@ -105,23 +105,14 @@ DDL. See the setup and security documentation for the complete environment and p
 activation page, withholds the synthetic dashboard, and causes `/api/readiness` to return
 `503 activation-required`. `/api/health` remains a liveness endpoint.
 
-The implemented foundation includes:
+To opt in to the implemented OAuth/configuration checks, [create an APS Traditional Web
+App](https://get-started.aps.autodesk.com/), register its exact callback, have the hub administrator
+register its Client ID, and configure the reviewed scopes and session storage. Then deliberately set
+`DATA_MODE=autodesk` and visit `/api/aps/login`. The [live onboarding guide](docs/live-onboarding.md)
+provides the scoped recipe and a manual first `ONE_TIME` extract procedure.
 
-- APS authorization-code OAuth with PKCE and an explicit reviewed scope list;
-- encrypted, server-side token persistence with bounded session lifetimes and audited maintenance;
-- read-only REST provider boundaries plus a named, budgeted Data Connector request operation;
-- bounded response bodies and downloads, exact download-host allowlisting, retry controls, and a
-  durable per-account Data Connector quota/in-flight ledger; and
-- an executable PostgreSQL schema with versioned migrations and provenance storage.
-
-Before a live dashboard can be enabled, the following work remains:
-
-- map and validate the downloaded Data Connector ZIP/CSV tables into canonical records;
-- implement scheduled snapshot/diff ingestion and persistence orchestration;
-- implement authorization-scoped, persistence-backed dashboard queries;
-- validate the live hub region, runtime column shapes, enum values, and job-state literals;
-- confirm the account and project authorization boundary from server-derived identity; and
-- validate the first bounded extract deliberately. No extract job is submitted automatically.
+Sign-in does not activate live analytics or submit an extract. ZIP/CSV mapping, ingestion
+orchestration, authorization-scoped database queries, and account-specific validation remain required.
 
 Construction IQ data arrives through Data Connector batch extracts, so the intended product is a
 daily snapshot-and-diff system rather than a real-time feed. [Autodesk documents a limit of 24 Data
@@ -130,13 +121,9 @@ plan first-run validation and retries against that budget.
 
 ## Documentation
 
-- [Feasibility assessment](docs/feasibility-assessment.md) — supported sources, constraints, and V1 scope
-- [Autodesk data map](docs/autodesk-data-map.md) — requested metrics mapped to documented or observed sources
-- [Risk definition catalog](docs/risk-definition-catalog.md) — versioned formulas, denominators, and interpretation
-- [Risk relationships](docs/risk-relationships.md) — relationship confidence and non-causal conversion evidence
-- [Architecture](docs/architecture.md) — providers, persistence, analytics, and activation boundaries
-- [Setup](docs/setup.md) — environment variables, APS configuration, PostgreSQL, and troubleshooting
-- [Security](docs/security.md) — threat model, secrets, sessions, authorization, and data flow
+- [Live onboarding](docs/live-onboarding.md) — APS provisioning, scoped opt-in, and one manual extract
+- [Setup reference](docs/setup.md) — environment, persistence, validation, and troubleshooting
+- [Documentation index](docs/README.md) — architecture, security, and the retained research/evidence
 
 ## License
 

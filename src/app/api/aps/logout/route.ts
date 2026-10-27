@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logAuthenticationFailure } from "@/lib/auth/diagnostics";
 import {
   appendDatabaseAuditEvent,
   requestCorrelationId,
@@ -50,12 +51,8 @@ async function auditLogout(
       correlationId,
     });
     return true;
-  } catch {
-    console.error("Authentication audit write failed.", {
-      correlationId,
-      action: "authentication.session-invalidated",
-      outcome,
-    });
+  } catch (error) {
+    logAuthenticationFailure(correlationId, "logout.audit", error);
     return false;
   }
 }
@@ -67,7 +64,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let config;
   try {
     config = loadApsAuthConfig();
-  } catch {
+  } catch (error) {
+    logAuthenticationFailure(correlationId, "logout.configuration", error);
     await auditLogout(correlationId, "failed", null, null);
     return clearedResponse(503);
   }
@@ -126,7 +124,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )) {
         return clearedResponse(503);
       }
-    } catch {
+    } catch (error) {
+      logAuthenticationFailure(correlationId, "logout.session-revocation", error);
       await auditLogout(
         correlationId,
         "failed",

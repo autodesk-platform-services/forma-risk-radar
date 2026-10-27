@@ -71,7 +71,7 @@ export function weightedIndex(
   const available = inputs.filter((input) => input.value !== null && Number.isFinite(input.value));
   const availableWeight = available.reduce((sum, input) => sum + input.weight, 0);
   const coverage = totalWeight === 0 ? 0 : availableWeight / totalWeight;
-  const missing = inputs.filter((input) => input.value === null).map((input) => input.id);
+  const missing = inputs.filter((input) => input.value === null || !Number.isFinite(input.value)).map((input) => input.id);
   if (availableWeight === 0 || coverage < minimumCoverage) {
     return { value: null, coverage, availableWeight, missing, suppressed: true };
   }
@@ -114,11 +114,18 @@ export function severityFromRiskIndex(
   ciqQuality: Severity,
   derivedSignalCount: number,
 ): Severity {
+  const usableIndex = index !== null && Number.isFinite(index) ? index : null;
+  // Known escalations/floors survive composite suppression or an unmapped CIQ value.
+  if ((usableIndex !== null && usableIndex >= RISK_THRESHOLDS.critical) || criticalOverdue > 0 || ciqQuality === "critical") return "critical";
+  if ((usableIndex !== null && usableIndex >= RISK_THRESHOLDS.high) || ciqQuality === "high") return "high";
+  if ((usableIndex !== null && usableIndex >= RISK_THRESHOLDS.medium) || ciqQuality === "medium") return "medium";
   if (ciqQuality === "unmapped") return "unmapped";
-  if (index === null && ciqQuality === "none" && derivedSignalCount === 0) return "none";
-  if ((index ?? 0) >= RISK_THRESHOLDS.critical || criticalOverdue > 0) return "critical";
-  if ((index ?? 0) >= RISK_THRESHOLDS.high || ciqQuality === "high") return "high";
-  if ((index ?? 0) >= RISK_THRESHOLDS.medium || ciqQuality === "medium") return "medium";
+  if (usableIndex === null) {
+    if (ciqQuality === "none" && derivedSignalCount === 0 && index === null) return "none";
+    // `unmapped` is the existing explicit unknown state. An absent composite
+    // cannot establish Low, even when one contributing source happens to be Low.
+    return "unmapped";
+  }
   return "low";
 }
 

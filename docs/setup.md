@@ -3,6 +3,11 @@
 Audience: a senior engineer standing this up in demo mode (no Autodesk account required) or
 preparing the deliberately gated work required for a configured ACC/Forma hub.
 
+For the shortest path, use the [demo quickstart](../README.md#usage) or the [live onboarding
+guide](live-onboarding.md), which covers current APS provisioning, an explicit scoped configuration,
+and one manual `ONE_TIME` extract. This longer reference retains research and proposed ingestion
+requirements; sections describing a first ingestion do not indicate an implemented ingestion command.
+
 Three labels are used throughout this document and throughout the product. They are not decorative:
 
 | Label | Meaning |
@@ -127,8 +132,9 @@ matches the default `APS_CALLBACK_URL`.
 No Autodesk credentials are needed. `DATA_MODE=demo` is the default in `.env.example`, and in that
 mode no provider ever constructs an APS request.
 
-Optional: `npm run seed:demo` regenerates the synthetic dataset explicitly. `npm run dev` is expected
-to work without it. Against PGlite, the seed applies the local immutable migration plan as before.
+Optional: `npm run seed:demo` populates a separate persistence fixture store; the dashboard continues
+to generate its synthetic dataset in memory. `npm run dev` works without the seed. Against PGlite,
+the seed applies the local immutable migration plan.
 Against `DATABASE_URL`, the seed is DML-only: migrate first with `npm run db:migrate`, then opt in
 with `ALLOW_DEMO_SEED_TO_DATABASE_URL=true`. A missing or drifted migration makes the seed fail
 without creating or altering schema objects.
@@ -167,10 +173,10 @@ Every variable in `.env.example`:
 |---|---|---|
 | `DATA_MODE` | always | `demo` or `autodesk`. Default `demo`. In `demo` no APS call is ever made. |
 | `APP_ORIGIN` | optional | Canonical deployment origin used for metadata. Default `http://localhost:8080`. |
-| `APS_CLIENT_ID` | `autodesk` | From https://aps.autodesk.com/myapps. This exact string must also be registered by a hub admin under Custom Integrations — see §5. |
+| `APS_CLIENT_ID` | `autodesk` | From the APS developer hub's Applications page ([current provisioning guide](https://get-started.aps.autodesk.com/)). This exact string must also be registered by a hub admin under Custom Integrations — see §5. |
 | `APS_CLIENT_SECRET` | `autodesk` | Server-side only. The app is a Traditional Web App (§4); the secret never reaches the browser. |
 | `APS_CALLBACK_URL` | `autodesk` | Must match a callback registered on the APS app **exactly** — scheme, host, port, path, trailing slash. Default `http://localhost:8080/api/aps/callback`. |
-| `APS_SCOPES` | `autodesk` | Space-delimited, reviewed minimum scope set. Data Connector may require write-named OAuth scopes for extract creation even though V1 never mutates project records. There is deliberately no built-in default while exact scopes remain a live validation item. |
+| `APS_SCOPES` | `autodesk` | Explicit, space-delimited scope set. Reviewed example: `data:read data:create account:read` for Data Connector reads/request creation and the Hub Admin region probe. The template remains blank to require deliberate consent; this example's per-endpoint minimum and account acceptance must be validated. See the [operation/scope evidence and acceptance gate](live-onboarding.md#configure-only-the-implemented-operations). Do not automatically add `data:write` or `account:write`. |
 | `APS_DATA_CONNECTOR_DOWNLOAD_HOSTS` | before live extract download | Exact comma/space-delimited DNS hostnames observed from and approved after the first signed-download response. No wildcard/default is invented; downloads remain activation-gated while empty. Redirects are manual and every hop must remain HTTPS on this allowlist. |
 | `ACC_ACCOUNT_ID` | `autodesk` | **The bare account GUID, with no `b.` prefix.** Example: `<ACC_ACCOUNT_ID>`. See the ID rules below. |
 | `ACC_REGION` | optional | `US` \| `EMEA` are currently validated. Leave blank to run the explicit region probe (§7); Hub Admin does not auto-route. |
@@ -207,7 +213,8 @@ string `"default"` (DOCUMENTED).
 
 ## 4. Creating the APS app
 
-1. Go to https://aps.autodesk.com/myapps and create an app.
+1. Follow the [current APS getting-started guide](https://get-started.aps.autodesk.com/) to create
+   an APS developer hub, then create an app on its Applications page.
 2. **App type must be "Traditional Web App"** — server-side, holds a client secret, runs the
    authorization-code (3-legged) flow. A SPA or desktop/mobile app type cannot hold the secret and
    cannot complete the flow this application uses. Every APS call in this codebase is made from a
@@ -216,32 +223,31 @@ string `"default"` (DOCUMENTED).
    `http://localhost:8080/api/aps/callback` and `http://localhost:8080/api/aps/callback/` are
    different URLs and the second will fail with a redirect-URI mismatch. Register one callback per
    environment (local, staging, production) rather than editing one entry back and forth.
-4. Grant the app access to the APIs it needs on the app's API-access list — at minimum Data
-   Management, ACC/Forma Account Admin, and Data Connector.
+4. On the app's API Access list, enable the Construction Cloud/Forma APIs used by the Hub Admin
+   and Data Connector provider operations. Enable Data Management as well if using its hub discovery
+   endpoint. API Access selection, OAuth scopes, and hub/user authorization are distinct checks.
 5. Copy the Client ID and Client Secret into `.env.local`.
 
-> **Open item (not resolved by the source material):** the exact OAuth **scope strings** required for
-> each module are not enumerated in the feasibility research. Determine them from the current
-> reference page of each endpoint at provisioning time and record them in this file. Do not guess a
-> scope list into code; an over-broad request will be rejected by security review and an under-broad
-> one fails at runtime with a 403 that looks like the Custom Integrations failure in §5.
+The [live onboarding scope table](live-onboarding.md#configure-only-the-implemented-operations)
+provides the copyable `APS_SCOPES="data:read data:create account:read"` example, its primary-source
+support, and the remaining exact-endpoint/account validation. The example covers the current provider
+boundary; canonical-record adapters are not implemented REST fetchers for every module in the
+research. Do not request write scopes for those future modules in advance.
 
 ---
 
 ## 5. The step everyone misses: Custom Integrations
 
-**An ACC/Forma Hub Admin must add your APS Client ID under `Hub Admin > Custom Integrations`.**
+**An ACC/Forma Hub Admin must register the intended APS Client ID under
+`Hub Admin > Custom integrations > Add custom integration`.** Review the name, description, selected
+SSA (when present), and resulting integration access before completing registration.
+[Current Autodesk procedure](https://help.autodesk.com/cloudhelp/ENG/Docs-Admin/files/hub-administration/Custom_Integrations.html).
 
-Until that is done, your application does not exist as far as the hub is concerned. This is manual,
-it is done by a customer-side administrator, and:
-
-- **There is no API to perform it and no API to check whether it has been done.** You cannot detect
-  this state programmatically except by observing the failure below.
-- **It is per hub.** Adding the client id to one hub grants nothing on another.
-- **It is per region.** A hub provisioned in a second data region needs the integration added again
-  for that region.
-- Nothing else in this guide works before it. Do this first, and treat the admin's confirmation as a
-  hard gate in your onboarding checklist.
+Autodesk's current procedure warns that an integration without an associated SSA can act as a hub
+administrator with immediate access to account data. An SSA-linked integration requires project
+invitations and permissions. Do not treat registration as a substitute for reviewing the user's
+entitlements or for accepting this application's account/project authorization boundary.
+[Integration access model](https://help.autodesk.com/cloudhelp/ENG/Docs-Admin/files/hub-administration/Custom_Integrations.html).
 
 ### What the failure looks like — and why naive code misses it
 
@@ -346,7 +352,7 @@ Two traps:
    Forms and RFIs. There is no single region header. The provider layer must know the per-module
    name; do not centralise it into one constant and assume.
 2. **Several endpoints document only `US, EMEA`** even though the platform lists additional regions.
-   `.env.example` offers `US | EMEA | AUS`. Which regions each module honours for the configured account
+   `.env.example` and the current parser accept `US | EMEA` only. Which regions each module honours for the configured account
    is an **open item** to settle with the deployment-time probe.
 
 Related open item, worth running at the same time: confirm the platform mix with
@@ -355,7 +361,11 @@ second code path (see the BIM 360 row of §10).
 
 ---
 
-## 8. Running the first ingestion
+## 8. Proposed first-ingestion requirements
+
+No ingestion command is implemented. For a deliberate external API validation that creates only
+one extract, follow [the manual `ONE_TIME` procedure](live-onboarding.md#one-deliberate-manual-one_time-extract).
+The sequence below is retained as implementation evidence for the future orchestrator.
 
 ### 8.1 What the first run does, in order
 
@@ -500,6 +510,8 @@ npm run seed:demo  # node --import tsx scripts/seed-demo.ts
 > the running app does not initiate the first live extraction after sign-in. Implement the bounded
 > extract orchestrator, ZIP/CSV mapper, persistence transaction, and database query path; then add
 > and document a headless command for the nightly schedule. Do not document or schedule a command
+> until it exists and the live readiness criteria have been met.
+
 ## 9. What "risk" means in the output, so you can sanity-check the first run
 
 Use the first controlled extract to profile Construction IQ fields before enabling live views.
@@ -605,5 +617,5 @@ controlled call against the configured account.
 | 10 | Do any projects define a **numeric cost custom attribute** on issues? This is the only route to a monetary figure on an issue, and it is per-project with no reserved name. | `GET issue-attribute-definitions` across the portfolio, grouped by `title` and `dataType`. If coverage is thin, drop the feature rather than showing it for a handful of projects. |
 | 11 | **Activities backfill depth** — is the 12-month lookback enforced hard? | Request a window 11 months back and confirm rows return. Anything deeper needs Autodesk's manual historical-data process. |
 | 12 | **Model Coordination visibility** for the ingestion identity, and `isDocumentLimitReached` across model sets. | `GET modelsets/:id`, read `permission` and the document-limit flag. |
-| 13 | Exact **OAuth scope strings** per module (§4). | Current reference page of each endpoint at provisioning time. |
+| 13 | Exact per-endpoint **minimum OAuth scope set** and account acceptance (§4). | Start from the [explicit current-provider example](live-onboarding.md#configure-only-the-implemented-operations); record current Resource Information and successful scoped calls. Review future module fetchers separately. |
 | 14 | The **APS callback URL for non-local environments**, and the corresponding registered entries. | Decide at deployment; register one per environment. |

@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { MetricProvenance, MomentumDirection, Severity } from "@/lib/canonical/types";
 import type { FilledSeriesPoint } from "@/lib/risk/metrics";
 import { provenanceLabel } from "@/lib/risk/provenance";
+import { isoDateTimestamp } from "@/lib/risk/due-date";
 
 const severityIcon: Record<Severity, string> = {
   critical: "!",
@@ -244,5 +245,7 @@ export function formatCompact(value: number): string {
 
 export function formatDate(value: string | null): string {
   if (!value) return "Not available";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(value));
+  const timestamp = isoDateTimestamp(value);
+  if (timestamp === null) return "Invalid source date";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(timestamp);
 }

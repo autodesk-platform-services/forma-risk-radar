@@ -16,6 +16,7 @@ import {
   BoundedResponseError,
   readBoundedResponseText,
 } from "@/lib/http/bounded-response";
+import { withRequestDeadline } from "@/lib/http/request-deadline";
 
 export const APS_AUTHORIZE_URL = "https://developer.api.autodesk.com/authentication/v2/authorize";
 export const APS_TOKEN_URL = "https://developer.api.autodesk.com/authentication/v2/token";
@@ -208,20 +209,27 @@ export class AutodeskApsAuthProvider implements ApsAuthProvider {
     let response: Response;
     let responseText = "";
     try {
-      response = await this.#fetch(APS_TOKEN_URL, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Basic ${basic}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body,
-        cache: "no-store",
-        signal: AbortSignal.timeout(this.#requestTimeoutMs),
-      });
-      if (response.ok) {
-        responseText = await readBoundedResponseText(response, this.#maxResponseBytes);
-      }
+      ({ response, responseText } = await withRequestDeadline(this.#requestTimeoutMs, async (signal) => {
+        const response = await this.#fetch(APS_TOKEN_URL, {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Basic ${basic}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body,
+          cache: "no-store",
+          signal,
+        });
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined);
+          return { response, responseText: "" };
+        }
+        return {
+          response,
+          responseText: await readBoundedResponseText(response, this.#maxResponseBytes),
+        };
+      }));
     } catch (error) {
       if (
         error instanceof BoundedResponseError &&

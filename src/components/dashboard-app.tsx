@@ -28,11 +28,12 @@ import {
   recurrencePopulationStats,
   scheduleExposureFromRecords,
 } from "@/lib/risk/analytics";
-import { aggregateFilledSeriesByDate, rollingAverageSeries, type FilledSeriesPoint } from "@/lib/risk/metrics";
+import { aggregateFilledSeriesByDate, rollingAverageSeries, severityFromRiskIndex, type FilledSeriesPoint } from "@/lib/risk/metrics";
 import { triStateLabel } from "@/lib/risk/normalization";
 import { buildCostImpactRiskView } from "@/lib/risk/cost-impact-view";
 import { buildRfiCauseIntelligence, rfiCauseSourceAvailabilityForProjects } from "@/lib/risk/rfi-cause-intelligence";
 import { buildRiskVelocityEvidence } from "@/lib/risk/risk-velocity";
+import { riskRecordDataQualityWarnings } from "@/lib/risk/data-quality";
 import { previousHistoryRange, resolveHistoryRange, seriesWithinHistoryRange, type HistoryRange } from "@/lib/risk/history-range";
 import { RISK_DISCLOSURES } from "@/lib/risk/disclosures";
 import { metricDefinitionFor } from "@/lib/risk/definition-registry";
@@ -357,7 +358,7 @@ export function DashboardApp({ data }: { data: DemoDataset }) {
         {view === "companies" ? <CompaniesView data={data} projects={filteredProjects} records={filteredRecords} companyCiqSignals={scoped.companyCiqSignals} companySignalsSuppressed={companySignalsSuppressed} selectedDomain={selectedDomain} onRecord={openRecord} /> : null}
         {view === "relationships" ? <RelationshipsView relationships={scoped.relationships} records={scoped.records} coverage={scoped.relationshipCoverage} onRecord={openRecord} /> : null}
         {view === "safety-observations" ? <SafetyLeadingIndicators data={data} projects={filteredProjects} records={filteredRecords} onRecord={openRecord} /> : null}
-        {view === "provenance" ? <ProvenanceView data={data} scopedLineage={scopedLineage} requestedMetricId={params.get("metric")} scopeBounded={activeFilterCount > 2} /> : null}
+        {view === "provenance" ? <ProvenanceView data={data} records={filteredRecords} scopedLineage={scopedLineage} requestedMetricId={params.get("metric")} scopeBounded={activeFilterCount > 2} /> : null}
       </main>
 
       {filtersOpen ? <FilterPanel data={data} filters={scopeFilters} historyRange={historyRange} updateQuery={updateQuery} onClose={() => setFiltersOpen(false)} /> : null}
@@ -418,7 +419,7 @@ function PortfolioView({ data, projects, records, relationships, companySignals,
   const matchingHighRisk = records.filter((record) => record.open && isConstructionIqRiskApplicable(record) && (record.constructionIqRisk === "critical" || record.constructionIqRisk === "high")).length;
   const visibleProjectIds = new Set(projects.map((project) => project.project.id));
   const scopedRiskIndex = recordScopeActive ? null : average(projects.map((project) => project.risk.value.index));
-  const scopedRiskSeverity: Severity = scopedRiskIndex === null ? "none" : criticalOverdue > 0 || scopedRiskIndex >= 75 ? "critical" : scopedRiskIndex >= 55 ? "high" : scopedRiskIndex >= 30 ? "medium" : "low";
+  const scopedRiskSeverity = severityFromRiskIndex(scopedRiskIndex, recordScopeActive ? 0 : criticalOverdue, "none", projects.length || records.length);
   const scopedExposureIndex = selectedDomain || recordScopeActive ? null : average(projects.map((project) => project.exposure.value.index));
   const riskCoverageLabel = coverageRange(projects.map((project) => project.calculation.risk.coverage));
   const exposureCoverageLabel = coverageRange(projects.map((project) => project.calculation.exposure.coverage));
@@ -480,7 +481,7 @@ function PortfolioView({ data, projects, records, relationships, companySignals,
         <article className="pulse-card pulse-card--risk">
           <div className="pulse-card__top"><MetricHeader label="RISK" provenance={scopedRiskProvenance} /><span className="pulse-card__spark" aria-hidden="true">{scopedMomentumChange === null ? "—" : scopedMomentumChange > 0 ? "↗" : scopedMomentumChange < 0 ? "↘" : "→"}</span></div>
           <div className="pulse-card__value">{scopedRiskIndex === null ? "—" : <>{Math.round(scopedRiskIndex)} <span>/ 100</span></>}</div>
-          <div className="pulse-card__meta"><SeverityBadge severity={scopedRiskSeverity} />{scopedMomentumChange !== null ? <span className={scopedMomentumChange < 0 ? "change change--down" : scopedMomentumChange > 0 ? "change change--up" : "change metric-neutral"}>{scopedMomentumChange < 0 ? "↓" : scopedMomentumChange > 0 ? "↑" : "→"} {Math.abs(Math.round(scopedMomentumChange))} pts</span> : null}<span>{scopedMomentumChange === null ? "prior observation unavailable" : "mean project change · 7 days"}</span></div>
+          <div className="pulse-card__meta">{recordScopeActive ? <span>Not calculated for record scope</span> : <SeverityBadge severity={scopedRiskSeverity} />}{scopedMomentumChange !== null ? <span className={scopedMomentumChange < 0 ? "change change--down" : scopedMomentumChange > 0 ? "change change--up" : "change metric-neutral"}>{scopedMomentumChange < 0 ? "↓" : scopedMomentumChange > 0 ? "↑" : "→"} {Math.abs(Math.round(scopedMomentumChange))} pts</span> : null}<span>{scopedMomentumChange === null ? "prior observation unavailable" : "mean project change · 7 days"}</span></div>
           <div className="coverage-bar"><span style={{ width: `${(projects.length / data.projects.length) * 100}%` }} /></div><p>{recordScopeActive ? "Not recalculated from record-filtered evidence" : `${projects.length} of ${data.projects.length} production ${projects.length === 1 ? "project" : "projects"} in view · ${selectedDomain ? "domain point estimates; weighted-input coverage not applicable" : riskCoverageLabel}`}</p>
         </article>
         <article className="pulse-card">
@@ -1380,8 +1381,9 @@ function RelationshipsView({ relationships: allEdges, records, coverage, onRecor
   </>;
 }
 
-function ProvenanceView({ data, scopedLineage, requestedMetricId, scopeBounded }: { data: DemoDataset; scopedLineage: readonly DemoDataset["lineage"][number][]; requestedMetricId: string | null; scopeBounded: boolean }) {
+function ProvenanceView({ data, records, scopedLineage, requestedMetricId, scopeBounded }: { data: DemoDataset; records: readonly RiskRecord[]; scopedLineage: readonly DemoDataset["lineage"][number][]; requestedMetricId: string | null; scopeBounded: boolean }) {
   const lineage = useMemo(() => scopeBounded ? [...scopedLineage] : [...scopedLineage, ...data.lineage], [data.lineage, scopeBounded, scopedLineage]);
+  const warnings = useMemo(() => [...new Set([...data.ingestion.warnings, ...riskRecordDataQualityWarnings(records).map((warning) => warning.message)])], [data.ingestion.warnings, records]);
   const [category, setCategory] = useState<"all" | DemoDataset["lineage"][number]["category"]>("all");
   const [selectedId, setSelectedId] = useState(requestedMetricId ?? scopedLineage[0]?.id ?? data.lineage[0]?.id ?? "");
   const visible = category === "all" ? lineage : lineage.filter((entry) => entry.category === category);
@@ -1396,7 +1398,7 @@ function ProvenanceView({ data, scopedLineage, requestedMetricId, scopeBounded }
         <article><span className="status-orb status-orb--good" aria-hidden="true">✓</span><span><small>LAST INGESTION</small><strong>Complete</strong><em>{formatDate(data.ingestion.completedAt)}</em></span></article>
         <article><span className="status-orb" aria-hidden="true">◇</span><span><small>DATA MODE</small><strong>Synthetic demo</strong><em>No Autodesk customer records</em></span></article>
         <article><span className="status-orb" aria-hidden="true">↻</span><span><small>LINEAGE ENTRIES</small><strong>{lineage.length}</strong><em>{scopedLineage.length} current-scope · {data.lineage.length} baseline</em></span></article>
-        <article><span className="status-orb status-orb--warn" aria-hidden="true">!</span><span><small>WARNINGS</small><strong>{data.ingestion.warnings.length}</strong><em>Coverage and mapping notes</em></span></article>
+        <article><span className="status-orb status-orb--warn" aria-hidden="true">!</span><span><small>WARNINGS</small><strong>{warnings.length}</strong><em>Coverage and mapping notes</em></span></article>
       </section>
 
       <div className="lineage-filter" role="group" aria-label="Filter metric lineage">
@@ -1449,7 +1451,7 @@ function ProvenanceView({ data, scopedLineage, requestedMetricId, scopeBounded }
             <div><dt>Source extracted</dt><dd>{formatDate(data.ingestion.sourceExtractedAt)}</dd></div><div><dt>Rows processed</dt><dd>{data.ingestion.rowsProcessed}</dd></div>
             <div><dt>Failures</dt><dd>{data.ingestion.failures}</dd></div><div><dt>Status</dt><dd>{data.ingestion.status}</dd></div>
           </dl>
-          <div className="warning-list">{data.ingestion.warnings.map((warning) => <p key={warning}><span aria-hidden="true">!</span>{warning}</p>)}</div>
+          <div className="warning-list">{warnings.map((warning) => <p key={warning}><span aria-hidden="true">!</span>{warning}</p>)}</div>
         </Panel>
         <Panel>
           <PanelHead eyebrow="AUDIT GUARANTEE" title="Lineage behavior" />

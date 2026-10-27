@@ -1,0 +1,2 @@
+# The immutable baseline checksum is calculated from canonical LF SQL.
+*.sql text eol=lf

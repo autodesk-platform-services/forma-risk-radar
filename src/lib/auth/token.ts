@@ -3,6 +3,7 @@ import {
   BoundedResponseError,
   readBoundedResponseText,
 } from "@/lib/http/bounded-response";
+import { withRequestDeadline } from "@/lib/http/request-deadline";
 
 export interface ApsTokenSet {
   readonly accessToken: string;
@@ -114,45 +115,48 @@ async function requestTokens(
   fetchImplementation: FetchLike,
   now: number,
 ): Promise<ApsTokenSet> {
-  let response: Response;
-  try {
-    response = await fetchImplementation(APS_TOKEN_ENDPOINT, {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: parameters.toString(),
-      cache: "no-store",
-      signal: AbortSignal.timeout(APS_TOKEN_REQUEST_TIMEOUT_MS),
-    });
-  } catch {
-    throw new OAuthTokenError("token_exchange_failed");
-  }
+  return withRequestDeadline(APS_TOKEN_REQUEST_TIMEOUT_MS, async (signal) => {
+    let response: Response;
+    try {
+      response = await fetchImplementation(APS_TOKEN_ENDPOINT, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: parameters.toString(),
+        cache: "no-store",
+        signal,
+      });
+    } catch {
+      throw new OAuthTokenError("token_exchange_failed");
+    }
 
-  if (!response.ok) {
-    // Do not read or propagate Autodesk's response body: OAuth errors can echo
-    // request material or implementation details that do not belong in the UI.
-    throw new OAuthTokenError("token_exchange_failed", response.status);
-  }
-
-  let payload: unknown;
-  try {
-    const responseText = await readBoundedResponseText(
-      response,
-      APS_TOKEN_RESPONSE_MAX_BYTES,
-    );
-    payload = JSON.parse(responseText) as unknown;
-  } catch (error) {
-    if (error instanceof BoundedResponseError) {
-      // A bounded-read failure is an upstream transport failure. Preserve a
-      // stored refresh token so a later request can retry safely.
+    if (!response.ok) {
+      // Do not read or propagate Autodesk's response body: OAuth errors can echo
+      // request material or implementation details that do not belong in the UI.
+      void response.body?.cancel().catch(() => undefined);
       throw new OAuthTokenError("token_exchange_failed", response.status);
     }
-    throw new OAuthTokenError("invalid_token_response", response.status);
-  }
 
-  return parseApsTokenResponse(payload, expectedScopes, now);
+    let payload: unknown;
+    try {
+      const responseText = await readBoundedResponseText(
+        response,
+        APS_TOKEN_RESPONSE_MAX_BYTES,
+      );
+      payload = JSON.parse(responseText) as unknown;
+    } catch (error) {
+      if (error instanceof BoundedResponseError) {
+        // A bounded-read failure is an upstream transport failure. Preserve a
+        // stored refresh token so a later request can retry safely.
+        throw new OAuthTokenError("token_exchange_failed", response.status);
+      }
+      throw new OAuthTokenError("invalid_token_response", response.status);
+    }
+
+    return parseApsTokenResponse(payload, expectedScopes, now);
+  });
 }
 
 export function exchangeAuthorizationCode(

@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { withRequestDeadline } from "../src/lib/http/request-deadline";
 import { getDemoDataset } from "../src/lib/demo/generator";
 import {
   DATA_CONNECTOR_RETRY_RESERVE,
@@ -76,6 +81,45 @@ function permissiveBudgetGate(events: string[] = []): DataConnectorBudgetGate {
     },
   };
 }
+
+test("request deadlines fire in standalone processes without other active handles", () => {
+  const helper = pathToFileURL(path.join(process.cwd(), "src/lib/http/request-deadline.ts")).href;
+  const child = spawnSync(process.execPath, [
+    "--import", "tsx", "--input-type=module", "--eval", `
+      import { withRequestDeadline } from ${JSON.stringify(helper)};
+      try {
+        await withRequestDeadline(20, (signal) => new Promise((resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        }));
+        process.exitCode = 1;
+      } catch (error) {
+        if (error.name !== "TimeoutError") throw error;
+        console.log("request deadline fired");
+      }
+    `,
+  ], { cwd: process.cwd(), encoding: "utf8", timeout: 5_000 });
+  assert.ifError(child.error);
+  assert.equal(child.status, 0, child.stdout + child.stderr);
+  assert.match(child.stdout, /request deadline fired/u);
+});
+
+test("request deadlines clear successful timers and cancel failed operations", async () => {
+  const signals: AbortSignal[] = [];
+  let failedOperationAborts = 0;
+  assert.equal(await withRequestDeadline(20, async (signal) => {
+    signals.push(signal);
+    return 42;
+  }), 42);
+  await assert.rejects(withRequestDeadline(20, async (signal) => {
+    signals.push(signal);
+    signal.addEventListener("abort", () => { failedOperationAborts += 1; });
+    throw new Error("fixture operation failed");
+  }), /fixture operation failed/u);
+  await delay(40);
+  assert.equal(signals.length, 2);
+  assert.deepEqual(signals.map((signal) => signal.aborted), [false, true]);
+  assert.equal(failedOperationAborts, 1);
+});
 
 test("demo composition never reads or requires APS configuration", async () => {
   const providers = createProviderSet({ environment: { DATA_MODE: "demo" } });
