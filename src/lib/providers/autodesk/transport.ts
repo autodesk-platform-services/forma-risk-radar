@@ -4,6 +4,7 @@ import {
   BoundedResponseError,
   readBoundedResponseText,
 } from "@/lib/http/bounded-response";
+import { withRequestDeadline } from "@/lib/http/request-deadline";
 
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonObject | readonly JsonValue[];
@@ -286,23 +287,28 @@ export class ApsReadTransport {
       let response: Response;
       let responseText: string | null = null;
       try {
-        response = await this.#fetch(url, {
-          method,
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${context.accessToken}`,
-            ...regionHeaderFor(request.service, this.#region),
-            ...(body ? { "Content-Type": "application/json" } : {}),
-          },
-          body: body ? JSON.stringify(body) : undefined,
-          cache: "no-store",
-          // AbortSignal.timeout remains active while the response body is read,
-          // not merely until headers arrive.
-          signal: AbortSignal.timeout(this.#requestTimeoutMs),
-        });
-        if (response.ok && response.status !== 204) {
-          responseText = await readBoundedResponseText(response, this.#maxResponseBytes);
-        }
+        ({ response, responseText } = await withRequestDeadline(this.#requestTimeoutMs, async (signal) => {
+          const response = await this.#fetch(url, {
+            method,
+            headers: {
+              Accept: "application/json",
+              Authorization: `Bearer ${context.accessToken}`,
+              ...regionHeaderFor(request.service, this.#region),
+              ...(body ? { "Content-Type": "application/json" } : {}),
+            },
+            body: body ? JSON.stringify(body) : undefined,
+            cache: "no-store",
+            signal,
+          });
+          if (!response.ok || response.status === 204) {
+            void response.body?.cancel().catch(() => undefined);
+            return { response, responseText: null };
+          }
+          return {
+            response,
+            responseText: await readBoundedResponseText(response, this.#maxResponseBytes),
+          };
+        }));
       } catch (error) {
         if (replayPolicy === "never") {
           throw new ProviderOperationError(
