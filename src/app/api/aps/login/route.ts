@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requestCorrelationId } from "@/lib/audit";
+import { logAuthenticationFailure } from "@/lib/auth/diagnostics";
 import {
   buildApsAuthorizeUrl,
   createOAuthTransaction,
@@ -15,6 +17,7 @@ export const runtime = "nodejs";
 const UNAVAILABLE_MESSAGE = "Autodesk authentication is unavailable.";
 
 export function GET(request: NextRequest): NextResponse {
+  const correlationId = requestCorrelationId(request.headers.get("x-correlation-id"));
   if (!isAutodeskMode()) {
     return new NextResponse(UNAVAILABLE_MESSAGE, {
       status: 503,
@@ -45,7 +48,8 @@ export function GET(request: NextRequest): NextResponse {
       },
     );
     return response;
-  } catch {
+  } catch (error) {
+    logAuthenticationFailure(correlationId, "login.configuration-or-redirect", error);
     return new NextResponse(UNAVAILABLE_MESSAGE, {
       status: 503,
       headers: { "cache-control": "no-store" },

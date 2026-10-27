@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logAuthenticationFailure } from "@/lib/auth/diagnostics";
 import {
   appendDatabaseAuditEvent,
   requestCorrelationId,
@@ -66,12 +67,8 @@ async function auditAuthentication(
       correlationId,
     });
     return true;
-  } catch {
-    console.error("Authentication audit write failed.", {
-      correlationId,
-      action,
-      outcome,
-    });
+  } catch (error) {
+    logAuthenticationFailure(correlationId, "callback.audit", error);
     return false;
   }
 }
@@ -109,7 +106,8 @@ async function revokePreviousSession(
         ? "succeeded"
         : "failed";
     });
-  } catch {
+  } catch (error) {
+    logAuthenticationFailure(correlationId, "callback.previous-session-revocation", error);
     outcome = "failed";
   }
   const audited = await auditAuthentication(
@@ -134,7 +132,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   let config;
   try {
     config = loadApsAuthConfig();
-  } catch {
+  } catch (error) {
+    logAuthenticationFailure(correlationId, "callback.configuration", error);
     await auditAuthentication(
       correlationId,
       "authentication.session-established",
@@ -243,13 +242,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       },
     );
     return response;
-  } catch {
+  } catch (error) {
+    logAuthenticationFailure(correlationId, "callback.session-establishment", error);
     if (createdSessionId) {
       let invalidated = false;
       try {
         await sessionStore.delete(createdSessionId);
         invalidated = true;
-      } catch {
+      } catch (error) {
+        logAuthenticationFailure(correlationId, "callback.session-cleanup", error);
         invalidated = false;
       }
       await auditAuthentication(

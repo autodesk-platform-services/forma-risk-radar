@@ -12,6 +12,7 @@ import {
   isOpenSafetySignalIssue,
 } from "../risk/analytics";
 import { derivedProvenance } from "../risk/provenance";
+import { assessDueDate } from "../risk/due-date";
 import { companyIdsWithHighRiskSignals } from "./scope";
 import type { DemoCompanyCiqSignal, DemoDataset, DemoLineageEntry, ProjectRiskSummary } from "./types";
 
@@ -52,8 +53,7 @@ function uniqueEvidence(entries: readonly EvidenceRef[]): readonly EvidenceRef[]
 
 function isOverdue(record: RiskRecord, asOf: string): boolean {
   if (!record.open || !record.dueDate || (record.kind !== "issue" && record.kind !== "rfi" && record.kind !== "submittal")) return false;
-  const dueAt = new Date(record.dueDate).getTime();
-  return Number.isFinite(dueAt) && dueAt < new Date(asOf).getTime();
+  return assessDueDate(record.dueDate, asOf).state === "overdue";
 }
 
 export function isCriticalOverdueIndicatorRecord(record: RiskRecord, asOf: string): boolean {

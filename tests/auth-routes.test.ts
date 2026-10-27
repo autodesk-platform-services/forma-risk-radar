@@ -448,3 +448,49 @@ test("routes remain inert in demo mode", async () => {
   assert.equal(loginResponse.status, 503);
   assert.equal(callbackResponse.status, 503);
 });
+
+test("login configuration failures log a safe correlation and stage while responses remain generic", async () => {
+  delete process.env.APS_SCOPES;
+  const captured: unknown[][] = [];
+  const original = console.error;
+  console.error = (...values) => { captured.push(values); };
+  const correlationId = "00000000-0000-4000-8000-000000000001";
+  try {
+    const response = login(new NextRequest("http://localhost:8080/api/aps/login?code=private-code", {
+      headers: { "x-correlation-id": correlationId, cookie: "private-cookie" },
+    }));
+    assert.equal(response.status, 503);
+    assert.equal(await response.text(), "Autodesk authentication is unavailable.");
+    assert.equal(captured.length, 1);
+    assert.deepEqual(captured[0]?.[1], { correlationId, stage: "login.configuration-or-redirect", errorType: "Error" });
+    assert.doesNotMatch(JSON.stringify(captured), /private-code|private-cookie|route-client-secret/u);
+  } finally {
+    console.error = original;
+  }
+});
+
+test("token exchange exceptions retain safe diagnostics without exposing upstream error content", async () => {
+  const created = createOAuthTransaction("/", Date.now());
+  const transactionCookie = sealOAuthTransaction(created.transaction, SECRET);
+  const uninstallStore = installSessionStore(routeMemoryStore());
+  const originalFetch = globalThis.fetch;
+  const originalConsole = console.error;
+  const captured: unknown[][] = [];
+  console.error = (...values) => { captured.push(values); };
+  globalThis.fetch = async () => { throw new Error("private-token private-refresh private-authorization-code"); };
+  try {
+    const response = await callback(new NextRequest(
+      `http://localhost:8080/api/aps/callback?code=private-authorization-code&state=${created.transaction.state}`,
+      { headers: { cookie: `${OAUTH_TRANSACTION_COOKIE}=${transactionCookie}` } },
+    ));
+    assert.equal(response.status, 502);
+    assert.equal(await response.text(), "Autodesk authentication failed.");
+    assert.ok(captured.some((entry) => (entry[1] as { stage: string }).stage === "callback.session-establishment"));
+    assert.doesNotMatch(JSON.stringify(captured), /private-token|private-refresh|private-authorization-code/u);
+    assert.ok(auditEvents.some((event) => event.outcome === "failed"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.error = originalConsole;
+    uninstallStore();
+  }
+});

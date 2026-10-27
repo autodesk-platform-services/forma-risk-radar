@@ -22,6 +22,7 @@ import {
   type SourceSystem,
 } from "../canonical/types";
 import { ATTENTION_POINTS } from "./definitions";
+import { assessDueDate } from "./due-date";
 import { ageDays, calculateBurnRate } from "./metrics";
 import { derivedProvenance } from "./provenance";
 import { selectCanonicalRelationships, selectRelationshipVersions } from "./relationship-conversion-evidence";
@@ -30,6 +31,8 @@ export interface AttentionContext {
   projectName: string;
   companyName?: string | null;
   asOf: string;
+  /** Project IANA timezone when known; otherwise use the asOf calendar date/offset. */
+  timeZone?: string;
   projectMomentum: MomentumDirection | null;
   recurring?: boolean;
   hotspot?: boolean;
@@ -166,8 +169,8 @@ export function calculateAttentionItem(record: RiskRecord, context: AttentionCon
   const reasons: AttentionReason[] = [];
   const operationalActionKind = record.kind === "issue" || record.kind === "rfi" || record.kind === "submittal";
   const age = record.open ? ageDays(record.createdAt, context.asOf) : null;
-  const dueAt = record.dueDate ? new Date(record.dueDate).getTime() : null;
-  const overdue = operationalActionKind && record.open && dueAt !== null && dueAt < new Date(context.asOf).getTime();
+  const dueDate = assessDueDate(record.dueDate, context.asOf, context.timeZone);
+  const overdue = operationalActionKind && record.open && dueDate.state === "overdue";
   const add = (code: keyof typeof ATTENTION_POINTS, label: string, detail: string, points: number = ATTENTION_POINTS[code]) => {
     reasons.push(reason(code, label, points, detail));
   };
@@ -188,9 +191,9 @@ export function calculateAttentionItem(record: RiskRecord, context: AttentionCon
     add(
       "OVERDUE",
       approximate ? "Approximate past due" : "Past due",
-      `${approximate ? "Approximate: the submittal state-aware due-date mapping is pending validation. " : ""}The mapped due date passed ${Math.max(1, ageDays(record.dueDate!, context.asOf))} days ago.`,
+      `${approximate ? "Approximate: the submittal state-aware due-date mapping is pending validation. " : ""}The mapped due date passed ${Math.max(1, dueDate.overdueDays!)} days ago.`,
     );
-    const overdueAge = Math.min(10, Math.floor(ageDays(record.dueDate!, context.asOf) / 7));
+    const overdueAge = Math.min(10, Math.floor(dueDate.overdueDays! / 7));
     if (overdueAge > 0) reasons.push(reason("OVERDUE_AGE", "Overdue duration", overdueAge, `${overdueAge} point${overdueAge === 1 ? "" : "s"} for completed weeks past due.`));
   }
   if (age !== null) {
@@ -198,7 +201,8 @@ export function calculateAttentionItem(record: RiskRecord, context: AttentionCon
     if (openAgePoints > 0) reasons.push(reason("OPEN_AGE", "Open age", openAgePoints, `Open for ${age} days; this is age since creation, not time in status.`));
   }
   if (operationalActionKind && (!record.assigneeId || !record.assigneeType)) add("UNASSIGNED", "No named owner", "No assignee is present on the synthetic source-shaped record; this does not establish that the item is being ignored.");
-  if (operationalActionKind && record.open && !record.dueDate) add("NO_DUE_DATE", "No due date", "The open record has no due date recorded.");
+  if (operationalActionKind && record.open && dueDate.state === "missing") add("NO_DUE_DATE", "No due date", "The open record has no due date recorded.");
+  if (dueDate.state === "invalid") reasons.push(reason("INVALID_DUE_DATE", "Data quality warning: invalid due date", 0, "The source dueDate is malformed. Overdue status and duration are unknown until the date is corrected."));
   if (operationalActionKind && context.stale) add("STALE", "No recent update", "The last recorded update is more than 30 days old.");
   if (record.kind === "rfi" && record.costImpact === "yes") add("RFI_COST_IMPACT_YES", "Cost impact flagged Yes", "The synthetic Autodesk-shaped RFI cost-impact field is Yes; no monetary amount is available.");
   if (record.kind === "rfi" && record.costImpact === "unknown") add("RFI_COST_IMPACT_UNKNOWN", "Cost impact unknown", "The RFI cost-impact flag remains Unknown.");
@@ -271,7 +275,10 @@ export function actionabilityIndex(records: readonly RiskRecord[], asOf: string)
   );
   if (!population.length) return null;
   const unassigned = population.filter((record) => !record.assigneeId || !record.assigneeType).length / population.length;
-  const noDueDate = population.filter((record) => !record.dueDate).length / population.length;
+  const noDueDate = population.filter((record) => {
+    const dueDate = assessDueDate(record.dueDate, asOf);
+    return dueDate.state === "missing" || dueDate.state === "invalid";
+  }).length / population.length;
   const stale = population.filter((record) => {
     const stamp = record.updatedAt ?? record.createdAt;
     return ageDays(stamp, asOf) > 30;

@@ -45,6 +45,25 @@ test("weighted inputs renormalize and suppress below 60% coverage", () => {
   assert.equal(suppressed.suppressed, true);
 });
 
+test("non-finite weighted values have the same missing-data treatment as null", () => {
+  const result = weightedIndex([
+    { id: "known", value: 0.8, weight: 0.6 },
+    { id: "absent", value: null, weight: 0.1 },
+    { id: "not-a-number", value: NaN, weight: 0.1 },
+    { id: "positive-infinity", value: Infinity, weight: 0.1 },
+    { id: "negative-infinity", value: -Infinity, weight: 0.1 },
+  ]);
+  assert.equal(result.value, 80);
+  assert.ok(Math.abs(result.coverage - 0.6) < 1e-12);
+  assert.deepEqual(result.missing, ["absent", "not-a-number", "positive-infinity", "negative-infinity"]);
+  const suppressed = weightedIndex([{ id: "invalid", value: NaN, weight: 1 }]);
+  assert.deepEqual(suppressed, { value: null, coverage: 0, availableWeight: 0, missing: ["invalid"], suppressed: true });
+
+  const risk = calculateRiskIndex({ constructionIqQuality: NaN, highRiskPer100: Infinity, overduePer100: -Infinity, safetySignalsPer100: null, rfiHighShare: null, persistenceOver30Share: null });
+  assert.equal(risk.suppressed, true);
+  assert.equal(risk.missing.length, 6);
+});
+
 test("risk index follows the published input weights", () => {
   const result = calculateRiskIndex({
     constructionIqQuality: 3,
@@ -67,6 +86,20 @@ test("severity boundaries and CIQ floors are exact", () => {
   assert.equal(severityFromRiskIndex(10, 0, "high", 1), "high");
   assert.equal(severityFromRiskIndex(null, 0, "none", 0), "none");
   assert.equal(severityFromRiskIndex(null, 0, "unmapped", 0), "unmapped");
+});
+
+test("suppressed and invalid risk composites cannot establish Low", () => {
+  const suppressed = weightedIndex([{ id: "unknown", value: null, weight: 1 }]);
+  for (const index of [suppressed.value, NaN, Infinity, -Infinity]) {
+    assert.equal(severityFromRiskIndex(index, 0, "none", 1), "unmapped");
+    assert.equal(severityFromRiskIndex(index, 0, "low", 1), "unmapped");
+    assert.equal(severityFromRiskIndex(index, 0, "medium", 1), "medium");
+    assert.equal(severityFromRiskIndex(index, 0, "high", 1), "high");
+    assert.equal(severityFromRiskIndex(index, 1, "none", 0), "critical");
+    assert.equal(severityFromRiskIndex(index, 1, "unmapped", 0), "critical");
+  }
+  assert.equal(severityFromRiskIndex(NaN, 0, "none", 0), "unmapped");
+  assert.equal(severityFromRiskIndex(80, 0, "unmapped", 0), "critical");
 });
 
 test("CIQ forward-fill is a step function with observed and stale flags", () => {

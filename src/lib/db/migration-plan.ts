@@ -1315,7 +1315,9 @@ function checksum(value: string): string {
 }
 
 function baselineChecksum(baselineSchema: string): string {
-  const baselineDigest = checksum(baselineSchema);
+  // Older Windows checkouts may predate the SQL eol=lf attribute. Canonicalize
+  // CRLF only; every other byte remains part of the immutable baseline check.
+  const baselineDigest = checksum(baselineSchema.replace(/\r\n/g, "\n"));
   if (baselineDigest !== BASELINE_SCHEMA_CHECKSUM) {
     throw new Error("The baseline schema changed. Add a new immutable migration instead of editing migration 0001.");
   }
