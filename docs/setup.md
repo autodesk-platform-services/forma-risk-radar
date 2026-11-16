@@ -3,7 +3,7 @@
 Audience: a senior engineer standing this up in demo mode (no Autodesk account required) or
 preparing the deliberately gated work required for a configured ACC/Forma hub.
 
-For the shortest path, use the [demo quickstart](../README.md#usage) or the [live onboarding
+For the shortest path, use the [demo quickstart](../README.md#quick-getting-started) or the [live onboarding
 guide](live-onboarding.md), which covers current APS provisioning, an explicit scoped configuration,
 and one manual `ONE_TIME` extract. This longer reference retains research and proposed ingestion
 requirements; sections describing a first ingestion do not indicate an implemented ingestion command.
@@ -119,10 +119,9 @@ process-owned `options` value also prevents `PGOPTIONS` from disabling the bound
 ## 2. Quick start — demo mode
 
 ```bash
-git clone <repo> forma-risk-radar
+git clone https://github.com/autodesk-platform-services/forma-risk-radar.git
 cd forma-risk-radar
-cp .env.example .env.local     # defaults are already demo-mode safe
-npm install
+npm ci
 npm run dev
 ```
 
@@ -131,6 +130,9 @@ matches the default `APS_CALLBACK_URL`.
 
 No Autodesk credentials are needed. `DATA_MODE=demo` is the default in `.env.example`, and in that
 mode no provider ever constructs an APS request.
+
+For custom local settings, copy `.env.example` to `.env.local` using your editor or file manager.
+The default demo also runs without that file. Keep credentials out of tracked files.
 
 Optional: `npm run seed:demo` populates a separate persistence fixture store; the dashboard continues
 to generate its synthetic dataset in memory. `npm run dev` works without the seed. Against PGlite,
@@ -497,10 +499,10 @@ documented APS limits apply beyond one process.
 
 ```
 npm run dev        # next dev -p 8080
-npm run build      # next build
+npm run build      # next build --webpack
 npm start          # next start -p 8080
 npm run typecheck  # tsc --noEmit
-npm test           # node --conditions=react-server --import tsx --test 'tests/**/*.test.ts'
+npm test           # node scripts/run-tests.mjs
 npm run db:migrate # node --import tsx scripts/migrate-database.ts
 npm run sessions:sweep # node --import tsx scripts/sweep-expired-sessions.ts
 npm run seed:demo  # node --import tsx scripts/seed-demo.ts
@@ -579,7 +581,7 @@ and cost impact is a separate model from quality risk.
 ## 11. Tests
 
 ```bash
-npm test        # node --import tsx --test 'tests/**/*.test.ts'
+npm test        # node scripts/run-tests.mjs
 npm run typecheck
 ```
 

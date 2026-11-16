@@ -1,13 +1,16 @@
 # Documentation
 
-Start with the [demo quickstart](../README.md#usage). For the implemented authentication and
+Start with the [demo quickstart](../README.md#quick-getting-started) or the
+[interactive Product Tour](https://product-tours.autodesk.com/psl/zvk0jpp). For the implemented authentication and
 provider foundation, use [live onboarding](live-onboarding.md); live ingestion and dashboard
 queries remain unfinished.
 
 | Read when you need | Guide |
 |---|---|
+| Product purpose, risk dimensions, and current implementation status | [Product overview](overview.md) |
 | APS registration, explicit scopes, and a deliberate manual extract | [Live onboarding](live-onboarding.md) |
 | Environment variables, PGlite/PostgreSQL, migrations, and troubleshooting | [Setup reference](setup.md) |
+| Development checks, dependency policy, and pull requests | [Contribution guidelines](contributing.md) |
 | Providers, persistence, analytics, and activation boundaries | [Architecture](architecture.md) |
 | Secrets, sessions, authorization, and data flow | [Security](security.md) |
 
