@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test, { afterEach, beforeEach } from "node:test";
 import { NextRequest } from "next/server";
-import { GET as callback } from "../src/app/api/aps/callback/route";
-import { GET as login } from "../src/app/api/aps/login/route";
-import { POST as logout } from "../src/app/api/aps/logout/route";
+import { GET as callback } from "../src/lib/auth/reference-routes/callback";
+import { GET as login } from "../src/lib/auth/reference-routes/login";
+import { POST as logout } from "../src/lib/auth/reference-routes/logout";
 import {
   installAuditSink,
   type AuditEvent,

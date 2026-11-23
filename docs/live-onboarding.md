@@ -1,10 +1,14 @@
-# Live Autodesk onboarding
+# Live Autodesk onboarding — reference only
 
-This is a configuration and manual validation guide for the implemented OAuth, Hub Admin region
-probe, and Data Connector provider contracts. The current app still returns
-`503 activation-required` from `/api/readiness` in Autodesk mode; ZIP/CSV ingestion and
-persistence-backed dashboard queries are unfinished. See the [source boundaries](../src/lib/providers/autodesk/index.ts)
-and [readiness route](../src/app/api/readiness/route.ts).
+> **Branch context:** these instructions apply to the original sample on
+> [`main`](https://github.com/autodesk-platform-services/forma-risk-radar/tree/main), not the
+> anonymous `demo` runtime. On this branch, the page stays synthetic, `/api/aps` routes return
+> 404, and demo readiness needs no database even with `DATA_MODE=autodesk`. Use [Demo setup](setup.md).
+
+This retained guide covers the original OAuth, Hub Admin region probe, and Data Connector provider
+contracts. The original sample's Autodesk mode uses an activation gate; ZIP/CSV ingestion and
+persistence-backed dashboard queries remain unfinished. See the retained [provider boundaries](../src/lib/providers/autodesk/index.ts)
+and [main readiness route](https://github.com/autodesk-platform-services/forma-risk-radar/blob/main/src/app/api/readiness/route.ts).
 
 ## Provision the app and account access
 
@@ -34,7 +38,8 @@ environment variable does not run it. [Provider region handling](../src/lib/prov
 
 ## Configure only the implemented operations
 
-Copy `.env.example` to `.env.local`. Keep `DATA_MODE=demo` until the following configuration has
+In a checkout of `main`, copy its [environment template](https://github.com/autodesk-platform-services/forma-risk-radar/blob/main/.env.example)
+to `.env.local`. Keep `DATA_MODE=demo` until the following configuration has
 been reviewed. The proposed scope recipe for this provider boundary is:
 
 ```dotenv
@@ -75,7 +80,8 @@ changing the reviewed list. [OAuth configuration](../src/lib/auth/config.ts), [t
 
 ## Opt in to the authentication check
 
-Set these values in `.env.local`, using your own app and approved account:
+In the original `main` checkout, set these values in `.env.local`, using your own app and approved
+account. These settings cannot enable authentication on the anonymous branch:
 
 ```dotenv
 DATA_MODE=autodesk
@@ -99,11 +105,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 Run `npm run dev`, then visit [the login route](http://localhost:8080/api/aps/login) deliberately.
 Approve the reviewed Autodesk consent request. A successful callback stores encrypted tokens on
 the server and returns to the activation page. The app neither validates portfolio coverage nor
-submits an extract on sign-in. [Login](../src/app/api/aps/login/route.ts),
-[callback](../src/app/api/aps/callback/route.ts).
+submits an extract on sign-in. Retained handlers: [login](../src/lib/auth/reference-routes/login.ts),
+[callback](../src/lib/auth/reference-routes/callback.ts).
 
 Local authentication can use PGlite in one process; production authentication requires shared
-PostgreSQL. Follow [setup's migration and DML credential procedure](setup.md#why-there-is-no-database-to-install)
+PostgreSQL. Follow [the original migration and DML credential procedure](reference-live-setup.md#why-there-is-no-database-to-install)
 before using an external database. Keep `APS_DATA_CONNECTOR_DOWNLOAD_HOSTS` blank until the first
 signed response's exact HTTPS host is reviewed. No seed is required for OAuth setup.
 
@@ -173,6 +179,8 @@ console, public request log, or repository. [Current OAuth PKCE guide](https://a
 A downloaded ZIP and a successful OAuth callback are evidence for those steps only. Before live
 analytics can be enabled, implement ZIP/CSV mapping, bounded ingestion, snapshot/diff persistence,
 and authorization-scoped database queries; validate identity coverage, region, schemas, and job
-state literals against the approved account. The current `/api/readiness` remains
-`503 activation-required` and the synthetic dashboard is withheld in Autodesk mode.
-[Current readiness behavior](../src/app/api/readiness/route.ts), [architecture](architecture.md).
+state literals against the approved account. The original sample's `/api/readiness` remains
+`503 activation-required` and its synthetic dashboard is withheld in Autodesk mode. This is not
+the anonymous branch's readiness contract, which is documented in [Demo setup](setup.md#verification).
+[Main readiness behavior](https://github.com/autodesk-platform-services/forma-risk-radar/blob/main/src/app/api/readiness/route.ts),
+[architecture reference](architecture.md).

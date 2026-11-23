@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s · Forma Risk Radar",
   },
   description:
-    "Enterprise portfolio risk intelligence for Autodesk Forma construction projects.",
+    "Explore Forma Risk Radar with synthetic construction portfolio data. No Autodesk sign-in required.",
   openGraph: {
     title: "Forma Risk Radar",
     description: "Enterprise risk intelligence for construction portfolios.",

@@ -1,4 +1,4 @@
-# Forma Risk Radar
+# Forma Risk Radar — Demo
 
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)
 [![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -12,8 +12,8 @@ Help construction teams identify which projects and records need attention, unde
 exposure, and track whether risk is improving or deteriorating. Forma Risk Radar brings portfolio
 priorities, trends, hotspots, and supporting evidence into one dashboard. [Product overview](docs/overview.md).
 
-The synthetic demo runs locally; live Autodesk ingestion and dashboard queries remain in development.
-See [live onboarding and implementation status](docs/live-onboarding.md).
+This `demo` branch is anonymous and always synthetic, even with `DATA_MODE=autodesk`.
+For the original sign-in and roles foundation, use [`main`](https://github.com/autodesk-platform-services/forma-risk-radar/tree/main).
 
 ## Short Demo
 
@@ -26,16 +26,16 @@ See [live onboarding and implementation status](docs/live-onboarding.md).
 Prerequisites: **Node.js 22+**, npm, and Git.
 
 ```bash
-git clone https://github.com/autodesk-platform-services/forma-risk-radar.git
+git clone --branch demo --single-branch https://github.com/autodesk-platform-services/forma-risk-radar.git
 cd forma-risk-radar
 npm ci
 npm run dev
 ```
 
-Open [http://localhost:8080](http://localhost:8080). Demo mode needs no Autodesk credentials,
-database server, or seed command.
+Open [http://localhost:8080](http://localhost:8080). No sign-in, Autodesk credentials,
+database, seed command, or environment file is required.
 
-For configuration, persistence, and troubleshooting, see [Setup](docs/setup.md).
+For local setup, deployment, and troubleshooting, see [Demo setup](docs/setup.md).
 For architecture, security, and metric definitions, use the [documentation index](docs/README.md).
 
 ## Contribution Guidelines

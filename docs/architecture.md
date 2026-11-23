@@ -1,11 +1,18 @@
 # Forma Risk Radar — Architecture
 
-Status: target architecture plus a partially implemented V1 foundation.
+> **Anonymous `demo` branch:** the page always uses the synthetic in-memory dataset, readiness
+> requires no database, and `/api/aps` routes return 404 even with `DATA_MODE=autodesk`. See
+> [Demo setup](setup.md) and [branch source/boundaries](demo-source.md). The provider, persistence,
+> and authentication design below is retained reference for the original sample on
+> [`main`](https://github.com/autodesk-platform-services/forma-risk-radar/tree/main), not an active
+> ingestion or sign-in path on this branch.
 
-> **Current implementation boundary (2026-09-10).** The synthetic dashboard, canonical types,
+Status of the retained original design: target architecture plus a partially implemented V1 foundation.
+
+> **Original sample implementation boundary (2026-09-10).** The synthetic dashboard, canonical types,
 > deterministic analytics, provider/security contracts, executable database schema, immutable
 > migration plan, and demo seeder exist. Live extract ZIP/CSV mapping, ingestion orchestration, and
-> database-backed dashboard reads do not. In Autodesk mode the page fails closed at an activation
+> database-backed dashboard reads do not. On `main`, Autodesk mode fails closed at an activation
 > gate. Treat [`src/lib/db/schema.sql`](../src/lib/db/schema.sql) plus
 > [`src/lib/db/migration-plan.ts`](../src/lib/db/migration-plan.ts) as authoritative for executable
 > storage; the expanded SQL later in this document is a target data model, not runnable migration
@@ -118,8 +125,8 @@ flowchart LR
 ```
 
 The target asymmetry is intentional: **the future live read path will never call Autodesk during a
-page render.** Today, demo rendering consumes the deterministic in-memory generator; Autodesk mode
-renders only the activation gate. The persistence query service and live mapper/orchestrator remain
+page render.** On this branch, rendering always consumes the deterministic in-memory generator.
+The original sample's Autodesk mode renders only the activation gate. The persistence query service and live mapper/orchestrator remain
 implementation work.
 
 ---

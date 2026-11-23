@@ -1,7 +1,18 @@
 # Forma Risk Radar — Security Architecture
 
-Audience: senior engineers implementing or reviewing this system. This document is normative.
-Where it says MUST, a pull request that violates it is a defect regardless of test status.
+> **Anonymous `demo` branch:** no customer data, credentials, database, or session is required.
+> The page always uses synthetic records; `/api/aps` routes return 404 even with
+> `DATA_MODE=autodesk`. OAuth handlers are retained outside the app route tree. See
+> [Demo setup](setup.md) and [branch source/boundaries](demo-source.md).
+>
+> The backend diagrams, credential configuration, sign-in/roles, and live activation requirements
+> below describe the original sample on [`main`](https://github.com/autodesk-platform-services/forma-risk-radar/tree/main).
+> They do not enable those services on `demo`. Shared security headers and retained library
+> controls remain in place.
+
+Audience: engineers reviewing the retained backend design and shared security controls. Where it
+says MUST, treat the rule as normative when changing the corresponding retained library; this does
+not make that library an active service of the anonymous runtime.
 
 ## 0. Naming, and what this system talks to
 

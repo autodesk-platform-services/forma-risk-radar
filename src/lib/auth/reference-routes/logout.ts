@@ -1,3 +1,4 @@
+// Preserved as tested reference code, not registered as a demo HTTP route.
 import { NextRequest, NextResponse } from "next/server";
 import { logAuthenticationFailure } from "@/lib/auth/diagnostics";
 import {

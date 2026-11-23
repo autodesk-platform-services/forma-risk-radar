@@ -12,7 +12,20 @@ export function proxy(request: NextRequest): NextResponse {
   requestHeaders.set("x-correlation-id", correlationId);
   requestHeaders.set("content-security-policy", headers["content-security-policy"]!);
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  let pathname = request.nextUrl.pathname;
+  try {
+    // Next resolves app routes after decoding the path once.
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    // Malformed paths cannot resolve to an APS route.
+  }
+  const isAutodeskRoute = pathname === "/api/aps" || pathname.startsWith("/api/aps/");
+  const response = isAutodeskRoute
+    ? NextResponse.json(
+        { error: "Autodesk authentication is disabled in this demo-only edition." },
+        { status: 404, headers: { "cache-control": "no-store" } },
+      )
+    : NextResponse.next({ request: { headers: requestHeaders } });
   for (const [name, value] of Object.entries(headers)) {
     response.headers.set(name, value);
   }
@@ -22,6 +35,8 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   matcher: [
+    // Authentication paths must never bypass this boundary via prefetch headers.
+    "/api/:path*",
     {
       source: "/((?!_next/static|_next/image|favicon.ico|og.png).*)",
       missing: [
